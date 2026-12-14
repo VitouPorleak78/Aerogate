@@ -114,7 +114,7 @@ public class UIManager : MonoBehaviour
             pauseFreeFlightButton.SetActive(isFreeFlight || freeFlightUnlocked);
     }
 
-    public void ShowEndPanel(bool won, int rings, int totalRings, float time, float bestTime)
+    public void ShowEndPanel(bool won, int rings, int totalRings, float time, float bestTime, bool showBestTime = true)
     {
         if (loadingPanel != null) loadingPanel.SetActive(false);
         startPanel.SetActive(false);
@@ -129,13 +129,20 @@ public class UIManager : MonoBehaviour
             endFreeFlightButton.SetActive(won);
 
         string bestStr = bestTime < 9000f ? FormatTime(bestTime) : "--:--.-";
-        endStatsText.text = $"Gates Cleared: {rings}/{totalRings}\nFlight Time: {FormatTime(time)}\nBest Time: {bestStr}";
+        endStatsText.text = $"Flight Time: {FormatTime(time)}";
+        if (totalRings > 0)
+            endStatsText.text = $"Gates Cleared: {rings}/{totalRings}\n{endStatsText.text}";
+        if (showBestTime)
+            endStatsText.text += $"\nBest Time: {bestStr}";
     }
 
     public void UpdateHUD(int rings, int totalRings, float time, bool isFreeFlight = false)
     {
         if (ringsText != null)
+        {
+            ringsText.gameObject.SetActive(isFreeFlight || totalRings > 0);
             ringsText.text = isFreeFlight ? "FREE FLIGHT" : $"GATES: {rings}/{totalRings}";
+        }
 
         if (timerText != null)
         {
