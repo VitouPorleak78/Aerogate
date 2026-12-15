@@ -31,6 +31,7 @@ public class UIManager : MonoBehaviour
     [Header("End Panel Text")]
     public TextMeshProUGUI endTitleText;
     public TextMeshProUGUI endStatsText;
+    public RectTransform endRetryButton;
 
     [Header("Free Flight Buttons (Optional)")]
     public GameObject startFreeFlightButton;
@@ -127,6 +128,13 @@ public class UIManager : MonoBehaviour
 
         if (endFreeFlightButton != null)
             endFreeFlightButton.SetActive(won);
+
+        if (endRetryButton != null)
+        {
+            Vector2 pos = endRetryButton.anchoredPosition;
+            pos.x = won ? -110f : 0f;
+            endRetryButton.anchoredPosition = pos;
+        }
 
         string bestStr = bestTime < 9000f ? FormatTime(bestTime) : "--:--.-";
         endStatsText.text = $"Flight Time: {FormatTime(time)}";
