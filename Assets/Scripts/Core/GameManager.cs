@@ -219,7 +219,7 @@ public class GameManager : MonoBehaviour
 
     public void TriggerGameOver()
     {
-        if (CurrentState != GameState.Playing || isFreeFlight) return;
+        if (CurrentState != GameState.Playing) return;
 
         CurrentState = GameState.GameOver;
         Time.timeScale = 0f;
