@@ -37,6 +37,7 @@ public class UIManager : MonoBehaviour
     public GameObject startFreeFlightButton;
     public GameObject pauseFreeFlightButton;
     public GameObject endFreeFlightButton;
+    public bool alwaysShowEndFreeFlightButton = false;
 
     public IEnumerator PlayBootSequence(Action onComplete)
     {
@@ -126,13 +127,15 @@ public class UIManager : MonoBehaviour
         endTitleText.text = won ? "TRAINING COMPLETE" : "DRONE CRASHED";
         endTitleText.color = won ? Color.green : Color.red;
 
+        bool showSecondButton = alwaysShowEndFreeFlightButton || won;
+
         if (endFreeFlightButton != null)
-            endFreeFlightButton.SetActive(won);
+            endFreeFlightButton.SetActive(showSecondButton);
 
         if (endRetryButton != null)
         {
             Vector2 pos = endRetryButton.anchoredPosition;
-            pos.x = won ? -110f : 0f;
+            pos.x = showSecondButton ? -140f : 0f;
             endRetryButton.anchoredPosition = pos;
         }
 
