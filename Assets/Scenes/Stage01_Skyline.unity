@@ -13262,10 +13262,23 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: a392972f733820c4195b29fdd05cc1c8, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::DroneController
-  moveSpeed: 10
-  verticalSpeed: 3
-  rotationSpeed: 100
-  smoothness: 5
+  moveSpeed: 4
+  verticalSpeed: 2.5
+  rotationSpeed: 60
+  acceleration: 4
+  braking: 7
+  verticalSmoothness: 8
+  rotationSmoothness: 5
+  isEasyMode: 0
+  dronePreset: 0
+  visualModel: {fileID: 0}
+  easyTilt: 8
+  hardTilt: 20
+  levelSpeed: 5
+  boostEnergy: 100
+  isBoosting: 0
+  boostMultiplier: 1.6
+  drainRate: 20
 --- !u!1 &1177791800
 GameObject:
   m_ObjectHideFlags: 0
