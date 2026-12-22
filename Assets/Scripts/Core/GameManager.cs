@@ -11,6 +11,8 @@ public class GameManager : MonoBehaviour
     [Header("Course Settings")]
     public string courseTitle = "TRAINING COURSE 01";
     public int totalRings = 8;
+    public bool retryStartsCourse;
+    public bool recordTutorialProgress = true;
     public int ringsCollected { get; private set; } = 0;
     public float elapsedTime { get; private set; } = 0f;
     public bool isFreeFlight { get; private set; } = false;
@@ -41,6 +43,7 @@ public class GameManager : MonoBehaviour
 
     private static bool hasBooted = false;
     private static bool launchDirectlyIntoFreeFlight = false;
+    private static string courseToRetry;
 
     private void Awake()
     {
@@ -58,6 +61,13 @@ public class GameManager : MonoBehaviour
 
         GameObject[] rings = GameObject.FindGameObjectsWithTag("Ring");
         if (rings.Length > 0) totalRings = rings.Length;
+
+        if (courseToRetry == gameObject.scene.path)
+        {
+            courseToRetry = null;
+            StartGame();
+            return;
+        }
 
         if (uiManager != null)
         {
@@ -209,14 +219,14 @@ public class GameManager : MonoBehaviour
 
     public void TriggerGameOver()
     {
-        if (CurrentState != GameState.Playing || isFreeFlight) return;
+        if (CurrentState != GameState.Playing) return;
 
         CurrentState = GameState.GameOver;
         Time.timeScale = 0f;
         if (sfxSource != null && crashSFX != null) sfxSource.PlayOneShot(crashSFX);
 
         if (uiManager != null)
-            uiManager.ShowEndPanel(false, ringsCollected, totalRings, elapsedTime, GetBestTime());
+            uiManager.ShowEndPanel(false, ringsCollected, totalRings, elapsedTime, GetBestTime(), recordTutorialProgress);
     }
 
     public void TriggerWin()
@@ -234,12 +244,16 @@ public class GameManager : MonoBehaviour
         Time.timeScale = 0f;
         if (sfxSource != null && winSFX != null) sfxSource.PlayOneShot(winSFX);
 
-        PlayerPrefs.SetInt("FreeFlightUnlocked", 1);
-        PlayerPrefs.Save();
+        float best = elapsedTime;
+        if (recordTutorialProgress)
+        {
+            PlayerPrefs.SetInt("FreeFlightUnlocked", 1);
+            PlayerPrefs.Save();
+            best = SaveAndGetBestTime(elapsedTime);
+        }
 
-        float best = SaveAndGetBestTime(elapsedTime);
         if (uiManager != null)
-            uiManager.ShowEndPanel(true, ringsCollected, totalRings, elapsedTime, best);
+            uiManager.ShowEndPanel(true, ringsCollected, totalRings, elapsedTime, best, recordTutorialProgress);
     }
 
     private float SaveAndGetBestTime(float newTime)
@@ -262,12 +276,15 @@ public class GameManager : MonoBehaviour
     public void RestartGame()
     {
         launchDirectlyIntoFreeFlight = isFreeFlight;
+        if (retryStartsCourse && !isFreeFlight)
+            courseToRetry = gameObject.scene.path;
         Time.timeScale = 1f;
         SceneManager.LoadScene(SceneManager.GetActiveScene().buildIndex);
     }
 
     public void RestartTutorial()
     {
+        courseToRetry = null;
         launchDirectlyIntoFreeFlight = false;
         Time.timeScale = 1f;
         SceneManager.LoadScene(SceneManager.GetActiveScene().buildIndex);

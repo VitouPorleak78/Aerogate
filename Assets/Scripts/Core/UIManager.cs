@@ -31,11 +31,13 @@ public class UIManager : MonoBehaviour
     [Header("End Panel Text")]
     public TextMeshProUGUI endTitleText;
     public TextMeshProUGUI endStatsText;
+    public RectTransform endRetryButton;
 
     [Header("Free Flight Buttons (Optional)")]
     public GameObject startFreeFlightButton;
     public GameObject pauseFreeFlightButton;
     public GameObject endFreeFlightButton;
+    public bool alwaysShowEndFreeFlightButton = false;
 
     public IEnumerator PlayBootSequence(Action onComplete)
     {
@@ -114,7 +116,7 @@ public class UIManager : MonoBehaviour
             pauseFreeFlightButton.SetActive(isFreeFlight || freeFlightUnlocked);
     }
 
-    public void ShowEndPanel(bool won, int rings, int totalRings, float time, float bestTime)
+    public void ShowEndPanel(bool won, int rings, int totalRings, float time, float bestTime, bool showBestTime = true)
     {
         if (loadingPanel != null) loadingPanel.SetActive(false);
         startPanel.SetActive(false);
@@ -125,17 +127,33 @@ public class UIManager : MonoBehaviour
         endTitleText.text = won ? "TRAINING COMPLETE" : "DRONE CRASHED";
         endTitleText.color = won ? Color.green : Color.red;
 
+        bool showSecondButton = alwaysShowEndFreeFlightButton || won;
+
         if (endFreeFlightButton != null)
-            endFreeFlightButton.SetActive(won);
+            endFreeFlightButton.SetActive(showSecondButton);
+
+        if (endRetryButton != null)
+        {
+            Vector2 pos = endRetryButton.anchoredPosition;
+            pos.x = showSecondButton ? -140f : 0f;
+            endRetryButton.anchoredPosition = pos;
+        }
 
         string bestStr = bestTime < 9000f ? FormatTime(bestTime) : "--:--.-";
-        endStatsText.text = $"Gates Cleared: {rings}/{totalRings}\nFlight Time: {FormatTime(time)}\nBest Time: {bestStr}";
+        endStatsText.text = $"Flight Time: {FormatTime(time)}";
+        if (totalRings > 0)
+            endStatsText.text = $"Gates Cleared: {rings}/{totalRings}\n{endStatsText.text}";
+        if (showBestTime)
+            endStatsText.text += $"\nBest Time: {bestStr}";
     }
 
     public void UpdateHUD(int rings, int totalRings, float time, bool isFreeFlight = false)
     {
         if (ringsText != null)
+        {
+            ringsText.gameObject.SetActive(isFreeFlight || totalRings > 0);
             ringsText.text = isFreeFlight ? "FREE FLIGHT" : $"GATES: {rings}/{totalRings}";
+        }
 
         if (timerText != null)
         {

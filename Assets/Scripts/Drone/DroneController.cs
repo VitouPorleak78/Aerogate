@@ -82,17 +82,29 @@ public class DroneController : MonoBehaviour
         rb.MoveRotation(newRotation);
     }
     void OnCollisionEnter(Collision collision)
-{
-    // Ignore safe landing pads
-    if (collision.gameObject.CompareTag("SafePad"))
-    {
-        return;
+        {
+            Debug.Log("Hit: " + collision.gameObject.name + " | Tag: " + collision.gameObject.tag);
+    
+            
+            if (collision.gameObject.CompareTag("SafePad"))
+            {
+                return;
+            }
+    
+            // Handle finish landing pad
+            if (collision.gameObject.CompareTag("FinishPad"))
+            {
+                if (GameManager.Instance != null)
+                {
+                    GameManager.Instance.TriggerWin();
+                }
+                return;
+            }
+    
+            // Trigger game over when hitting an obstacle
+            if (GameManager.Instance != null)
+            {
+                GameManager.Instance.TriggerGameOver();
+            }
+        }
     }
-
-    // Trigger game over when hitting an obstacle
-    if (GameManager.Instance != null)
-    {
-        GameManager.Instance.TriggerGameOver();
-    }
-}
-}

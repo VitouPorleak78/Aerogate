@@ -6,6 +6,7 @@ TagManager:
   tags:
   - Ring
   - SafePad
+  - FinishPad
   layers:
   - Default
   - TransparentFX
