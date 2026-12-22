@@ -1,12 +1,40 @@
-
 using UnityEngine;
 
+[DisallowMultipleComponent]
+[RequireComponent(typeof(Rigidbody))]
 public class DroneController : MonoBehaviour
 {
-    public float moveSpeed = 5f;
-    public float verticalSpeed = 3f;
-    public float rotationSpeed = 100f;
-    public float smoothness = 5f;
+    [Header("Movement Settings")]
+    public float moveSpeed = 4f;
+    public float verticalSpeed = 2.5f;
+    public float rotationSpeed = 60f;
+
+    [Header("Smooth Movement")]
+    public float acceleration = 4f;
+    public float braking = 7f;
+    public float verticalSmoothness = 8f;
+    public float rotationSmoothness = 5f;
+
+    [Header("Flight Mode")]
+    [SerializeField] private bool isEasyMode = true;
+
+    [Header("Drone Physics Preset")]
+    [SerializeField] private int dronePreset = 0;
+
+    [Header("Drone Tilt")]
+    public Transform visualModel;
+    public float easyTilt = 8f;
+    public float hardTilt = 20f;
+    public float levelSpeed = 5f;
+
+    [Header("Turbo Boost")]
+    [SerializeField] private float boostEnergy = 100f;
+    [SerializeField] private bool isBoosting;
+
+    public float boostMultiplier = 1.6f;
+    public float drainRate = 20f;
+
+    private const float maxBoostEnergy = 100f;
 
     private Rigidbody rb;
 
@@ -15,16 +43,201 @@ public class DroneController : MonoBehaviour
     private float verticalInput;
     private float rotationInput;
 
-    void Start()
+    private float currentRotationSpeed;
+    private float pitch;
+    private float roll;
+
+    private bool boostInput;
+
+    private Quaternion originalRotation;
+
+    // Physics settings for each preset
+    private struct DroneProfile
+    {
+        public float speed;
+        public float vertical;
+        public float rotation;
+        public float acceleration;
+        public float braking;
+        public float mass;
+        public float damping;
+
+        public DroneProfile(
+            float speed,
+            float vertical,
+            float rotation,
+            float acceleration,
+            float braking,
+            float mass,
+            float damping)
+        {
+            this.speed = speed;
+            this.vertical = vertical;
+            this.rotation = rotation;
+            this.acceleration = acceleration;
+            this.braking = braking;
+            this.mass = mass;
+            this.damping = damping;
+        }
+    }
+
+    private void Awake()
     {
         rb = GetComponent<Rigidbody>();
     }
 
-    void Update()
+    private void Start()
     {
+        LoadDifficulty();
+        LoadDronePreset();
+
+        rb.useGravity = false;
+        rb.interpolation = RigidbodyInterpolation.Interpolate;
+
+        boostEnergy = maxBoostEnergy;
+        isBoosting = false;
+
+        if (visualModel == null)
+        {
+            visualModel = transform.Find("VisualModel");
+        }
+
+        if (visualModel != null)
+        {
+            originalRotation = visualModel.localRotation;
+        }
+    }
+
+    // AG-5: Load difficulty from Main Menu
+    private void LoadDifficulty()
+    {
+        int difficulty = PlayerPrefs.GetInt("DifficultyMode", 0);
+
+        if (difficulty == 1)
+        {
+            isEasyMode = false;
+            Debug.Log("Hard Mode activated");
+        }
+        else
+        {
+            isEasyMode = true;
+            Debug.Log("Easy Mode activated");
+        }
+
+        ApplyDifficultySettings();
+    }
+
+    private void ApplyDifficultySettings()
+    {
+        if (isEasyMode)
+        {
+            rb.angularDamping = 4f;
+        }
+        else
+        {
+            rb.angularDamping = 0.5f;
+        }
+    }
+
+    // AG-6: Load selected drone preset
+    private void LoadDronePreset()
+    {
+        int savedPreset = PlayerPrefs.GetInt("DronePreset", 0);
+
+        ApplyDronePreset(savedPreset);
+    }
+
+    public void ApplyDronePreset(int preset)
+    {
+        DroneProfile profile;
+
+        switch (preset)
+        {
+            case 1:
+                // Heavy / Stable
+                dronePreset = 1;
+
+                profile = new DroneProfile(
+                    3f,
+                    2f,
+                    45f,
+                    2.5f,
+                    9f,
+                    2.5f,
+                    0.5f
+                );
+
+                Debug.Log("Heavy / Stable preset activated");
+                break;
+
+            case 2:
+                // Agile Racing
+                dronePreset = 2;
+
+                profile = new DroneProfile(
+                    6f,
+                    3.5f,
+                    85f,
+                    7f,
+                    6f,
+                    1f,
+                    0.1f
+                );
+
+                Debug.Log("Agile Racing preset activated");
+                break;
+
+            default:
+                // Balanced
+                dronePreset = 0;
+
+                profile = new DroneProfile(
+                    4f,
+                    2.5f,
+                    60f,
+                    4f,
+                    7f,
+                    1.5f,
+                    0f
+                );
+
+                Debug.Log("Balanced preset activated");
+                break;
+        }
+
+        moveSpeed = profile.speed;
+        verticalSpeed = profile.vertical;
+        rotationSpeed = profile.rotation;
+
+        acceleration = profile.acceleration;
+        braking = profile.braking;
+
+        rb.mass = profile.mass;
+        rb.linearDamping = profile.damping;
+    }
+
+    private void Update()
+    {
+        if (GameManager.Instance != null &&
+            GameManager.Instance.CurrentState !=
+            GameManager.GameState.Playing)
+        {
+            boostInput = false;
+            isBoosting = false;
+
+            horizontalInput = 0f;
+            forwardInput = 0f;
+            verticalInput = 0f;
+            rotationInput = 0f;
+
+            return;
+        }
+
+        // Horizontal movement
         horizontalInput = Input.GetAxisRaw("Horizontal");
         forwardInput = Input.GetAxisRaw("Vertical");
 
+        // Ascend and descend
         verticalInput = 0f;
 
         if (Input.GetKey(KeyCode.Space))
@@ -36,6 +249,7 @@ public class DroneController : MonoBehaviour
             verticalInput = -1f;
         }
 
+        // Rotation
         rotationInput = 0f;
 
         if (Input.GetKey(KeyCode.Q))
@@ -46,9 +260,134 @@ public class DroneController : MonoBehaviour
         {
             rotationInput = 1f;
         }
+
+        // Turbo Boost
+        boostInput = Input.GetKey(KeyCode.LeftShift);
+
+#if UNITY_EDITOR
+        // Preset shortcuts for testing in Unity Editor
+        if (Input.GetKeyDown(KeyCode.Alpha1))
+        {
+            ApplyDronePreset(0);
+        }
+        else if (Input.GetKeyDown(KeyCode.Alpha2))
+        {
+            ApplyDronePreset(1);
+        }
+        else if (Input.GetKeyDown(KeyCode.Alpha3))
+        {
+            ApplyDronePreset(2);
+        }
+#endif
     }
 
-    void FixedUpdate()
+    private void FixedUpdate()
+    {
+        if (GameManager.Instance != null &&
+            GameManager.Instance.CurrentState !=
+            GameManager.GameState.Playing)
+        {
+            return;
+        }
+
+        ApplyDifficultySettings();
+        HandleBoost();
+        HandleMovement();
+        HandleVerticalMovement();
+        HandleRotation();
+        HandleTilt();
+    }
+
+    // AG-6: Check whether Turbo Boost is available
+    private void HandleBoost()
+    {
+        if (boostInput && boostEnergy > 0f)
+        {
+            isBoosting = true;
+        }
+        else
+        {
+            isBoosting = false;
+        }
+    }
+
+    // AG-6: Reduce energy during boost
+    public void DrainBoost(float amount)
+    {
+        if (amount <= 0f)
+        {
+            return;
+        }
+
+        boostEnergy -= amount;
+
+        boostEnergy = Mathf.Clamp(
+            boostEnergy,
+            0f,
+            maxBoostEnergy
+        );
+
+        if (boostEnergy <= 0f)
+        {
+            isBoosting = false;
+        }
+    }
+
+    // Used by Energy Rings
+    public void RefillBoost(float amount)
+    {
+        if (amount <= 0f)
+        {
+            return;
+        }
+
+        boostEnergy += amount;
+
+        boostEnergy = Mathf.Clamp(
+            boostEnergy,
+            0f,
+            maxBoostEnergy
+        );
+    }
+
+    // HUD information
+    public float GetBoostEnergy()
+    {
+        return boostEnergy;
+    }
+
+    public bool IsBoosting()
+    {
+        return isBoosting;
+    }
+
+    public bool GetEasyMode()
+    {
+        return isEasyMode;
+    }
+
+    public string GetDronePreset()
+    {
+        switch (dronePreset)
+        {
+            case 1:
+                return "HEAVY";
+
+            case 2:
+                return "AGILE";
+
+            default:
+                return "BALANCED";
+        }
+    }
+
+    public float GetCurrentSpeed()
+    {
+        return rb.linearVelocity.magnitude;
+    }
+
+    // Smooth horizontal movement
+    private void HandleMovement()
     {
         Vector3 direction = new Vector3(
             horizontalInput,
@@ -56,55 +395,241 @@ public class DroneController : MonoBehaviour
             forwardInput
         );
 
+        float currentSpeed = moveSpeed;
+
+        // Apply forward Turbo Boost
+        if (isBoosting)
+        {
+            direction.z = 1f;
+            currentSpeed = moveSpeed * boostMultiplier;
+        }
+
         direction = Vector3.ClampMagnitude(direction, 1f);
 
-        Vector3 horizontalMovement =
-            transform.TransformDirection(direction) * moveSpeed;
+        Vector3 targetMovement =
+            rb.rotation * direction * currentSpeed;
 
-        Vector3 verticalMovement =
-            Vector3.up * verticalInput * verticalSpeed;
+        Vector3 velocity = rb.linearVelocity;
 
-        Vector3 targetVelocity =
-            horizontalMovement + verticalMovement;
-
-        rb.linearVelocity = Vector3.Lerp(
-            rb.linearVelocity,
-            targetVelocity,
-            Mathf.Clamp01(smoothness * Time.fixedDeltaTime)
+        Vector3 currentMovement = new Vector3(
+            velocity.x,
+            0f,
+            velocity.z
         );
 
+        float movementRate;
+
+        if (direction.sqrMagnitude > 0.01f)
+        {
+            movementRate = acceleration;
+
+            if (!isEasyMode)
+            {
+                movementRate = acceleration * 1.5f;
+            }
+
+            if (isBoosting)
+            {
+                movementRate *= 2f;
+            }
+        }
+        else
+        {
+            movementRate = braking;
+
+            if (!isEasyMode)
+            {
+                movementRate = braking * 0.35f;
+            }
+        }
+
+        currentMovement = Vector3.MoveTowards(
+            currentMovement,
+            targetMovement,
+            movementRate * Time.fixedDeltaTime
+        );
+
+        velocity.x = currentMovement.x;
+        velocity.z = currentMovement.z;
+
+        rb.linearVelocity = velocity;
+
+        if (isBoosting)
+        {
+            DrainBoost(drainRate * Time.fixedDeltaTime);
+        }
+    }
+
+    // Vertical movement and auto-hover
+    private void HandleVerticalMovement()
+    {
+        Vector3 velocity = rb.linearVelocity;
+
+        if (isEasyMode)
+        {
+            rb.useGravity = false;
+
+            float targetHeightSpeed =
+                verticalInput * verticalSpeed;
+
+            velocity.y = Mathf.MoveTowards(
+                velocity.y,
+                targetHeightSpeed,
+                verticalSmoothness * Time.fixedDeltaTime
+            );
+        }
+        else
+        {
+            if (verticalInput != 0f)
+            {
+                rb.useGravity = false;
+
+                velocity.y = Mathf.MoveTowards(
+                    velocity.y,
+                    verticalInput * verticalSpeed,
+                    verticalSmoothness * Time.fixedDeltaTime
+                );
+            }
+            else
+            {
+                rb.useGravity = true;
+            }
+        }
+
+        rb.linearVelocity = velocity;
+    }
+
+    // Smooth Q and E rotation
+    private void HandleRotation()
+    {
+        float targetRotationSpeed =
+            rotationInput * rotationSpeed;
+
+        if (!isEasyMode)
+        {
+            targetRotationSpeed *= 1.3f;
+        }
+
+        currentRotationSpeed = Mathf.Lerp(
+            currentRotationSpeed,
+            targetRotationSpeed,
+            rotationSmoothness * Time.fixedDeltaTime
+        );
+
+        if (Mathf.Abs(currentRotationSpeed) < 0.05f)
+        {
+            currentRotationSpeed = 0f;
+        }
+
         float rotationAmount =
-            rotationInput * rotationSpeed * Time.fixedDeltaTime;
+            currentRotationSpeed * Time.fixedDeltaTime;
 
         Quaternion newRotation =
-            rb.rotation * Quaternion.Euler(0f, rotationAmount, 0f);
+            rb.rotation * Quaternion.Euler(
+                0f,
+                rotationAmount,
+                0f
+            );
 
         rb.MoveRotation(newRotation);
     }
-    void OnCollisionEnter(Collision collision)
+
+    // Drone tilt and automatic leveling
+    private void HandleTilt()
+    {
+        if (visualModel == null)
         {
-            Debug.Log("Hit: " + collision.gameObject.name + " | Tag: " + collision.gameObject.tag);
-    
-            
-            if (collision.gameObject.CompareTag("SafePad"))
-            {
-                return;
-            }
-    
-            // Handle finish landing pad
-            if (collision.gameObject.CompareTag("FinishPad"))
-            {
-                if (GameManager.Instance != null)
-                {
-                    GameManager.Instance.TriggerWin();
-                }
-                return;
-            }
-    
-            // Trigger game over when hitting an obstacle
+            return;
+        }
+
+        float delta = Time.fixedDeltaTime;
+
+        float tiltInput = forwardInput;
+
+        if (isBoosting)
+        {
+            tiltInput = 1f;
+        }
+
+        if (isEasyMode)
+        {
+            pitch = Mathf.Lerp(
+                pitch,
+                tiltInput * easyTilt,
+                levelSpeed * delta
+            );
+
+            roll = Mathf.Lerp(
+                roll,
+                -horizontalInput * easyTilt,
+                levelSpeed * delta
+            );
+        }
+        else
+        {
+            pitch += tiltInput * 35f * delta;
+            roll -= horizontalInput * 35f * delta;
+
+            pitch = Mathf.Clamp(
+                pitch,
+                -hardTilt,
+                hardTilt
+            );
+
+            roll = Mathf.Clamp(
+                roll,
+                -hardTilt,
+                hardTilt
+            );
+        }
+
+        Quaternion tiltRotation =
+            Quaternion.Euler(pitch, 0f, roll);
+
+        visualModel.localRotation =
+            tiltRotation * originalRotation;
+    }
+
+    // Wind interaction for Pisoth
+    public void ApplyWindForce(Vector3 force)
+    {
+        if (isEasyMode)
+        {
+            force = force * 0.5f;
+        }
+
+        rb.AddForce(force, ForceMode.Force);
+    }
+
+    // Existing collision detection
+    private void OnCollisionEnter(Collision collision)
+    {
+        Debug.Log(
+            "Hit: " + collision.gameObject.name +
+            " | Tag: " + collision.gameObject.tag
+        );
+
+        // Ignore safe landing pads
+        if (collision.gameObject.CompareTag("SafePad"))
+        {
+            return;
+        }
+
+        // Handle finish landing pad
+        if (collision.gameObject.CompareTag("FinishPad"))
+        {
             if (GameManager.Instance != null)
             {
-                GameManager.Instance.TriggerGameOver();
+                GameManager.Instance.TriggerWin();
             }
+
+            return;
+        }
+
+        // Trigger game over
+        if (GameManager.Instance != null)
+        {
+            GameManager.Instance.TriggerGameOver();
         }
     }
+}
