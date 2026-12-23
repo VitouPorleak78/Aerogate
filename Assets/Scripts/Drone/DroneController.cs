@@ -1,4 +1,5 @@
 using UnityEngine;
+using UnityEngine.SceneManagement;
 
 [DisallowMultipleComponent]
 [RequireComponent(typeof(Rigidbody))]
@@ -14,6 +15,19 @@ public class DroneController : MonoBehaviour
     public float braking = 7f;
     public float verticalSmoothness = 8f;
     public float rotationSmoothness = 5f;
+
+    [Header("Mouse Control")]
+    public bool enableMouseControl = true;
+    public float mouseSensitivity = 2.0f;
+    public float maxMouseTilt = 20f;
+    public bool invertMouseY = false;
+
+    [Header("Camera View (FPV / TPV)")]
+    public Transform cameraTransform;
+    public Transform fpvCameraAnchor;
+    public Vector3 fpvLocalPosition = new Vector3(0f, 0.25f, 0.65f);
+    public Vector3 fpvLocalEulerAngles = Vector3.zero;
+    public float cameraSwitchSpeed = 10f;
 
     [Header("Flight Mode")]
     [SerializeField] private bool isEasyMode = true;
@@ -36,6 +50,7 @@ public class DroneController : MonoBehaviour
 
     private const float maxBoostEnergy = 100f;
 
+    private float speedMultiplier = 1f;
     private Rigidbody rb;
 
     private float horizontalInput;
@@ -44,8 +59,14 @@ public class DroneController : MonoBehaviour
     private float rotationInput;
 
     private float currentRotationSpeed;
+    private float pendingMouseYaw;
+    private float mousePitch;
     private float pitch;
     private float roll;
+
+    private bool isFPV;
+    private Vector3 tpvLocalPosition;
+    private Quaternion tpvLocalRotation;
 
     private bool boostInput;
 
@@ -91,6 +112,9 @@ public class DroneController : MonoBehaviour
         LoadDifficulty();
         LoadDronePreset();
 
+        mouseSensitivity = PlayerPrefs.GetFloat("MouseSensitivity", 2.0f);
+        speedMultiplier = PlayerPrefs.GetFloat("DroneSpeedMultiplier", 1.0f);
+
         rb.useGravity = false;
         rb.interpolation = RigidbodyInterpolation.Interpolate;
 
@@ -106,24 +130,78 @@ public class DroneController : MonoBehaviour
         {
             originalRotation = visualModel.localRotation;
         }
+
+        if (cameraTransform == null)
+        {
+            Camera childCam = GetComponentInChildren<Camera>();
+            if (childCam != null)
+            {
+                cameraTransform = childCam.transform;
+            }
+        }
+
+        if (cameraTransform != null)
+        {
+            tpvLocalPosition = cameraTransform.localPosition;
+            tpvLocalRotation = cameraTransform.localRotation;
+        }
     }
 
-    // AG-5: Load difficulty from Main Menu
-    private void LoadDifficulty()
+    private void OnDisable()
+    {
+        UnlockCursor();
+    }
+
+    private bool IsActivelyFlying()
+    {
+        if (Time.timeScale <= 0f)
+        {
+            return false;
+        }
+
+        if (SceneManager.GetActiveScene().name == "Mainlevel")
+        {
+            return false;
+        }
+
+        if (GameManager.Instance != null &&
+            GameManager.Instance.CurrentState != GameManager.GameState.Playing)
+        {
+            return false;
+        }
+
+        return true;
+    }
+
+    private void LockCursor()
+    {
+        if (Cursor.lockState != CursorLockMode.Locked || Cursor.visible)
+        {
+            Cursor.lockState = CursorLockMode.Locked;
+            Cursor.visible = false;
+        }
+    }
+
+    private void UnlockCursor()
+    {
+        if (Cursor.lockState != CursorLockMode.None || !Cursor.visible)
+        {
+            Cursor.lockState = CursorLockMode.None;
+            Cursor.visible = true;
+        }
+    }
+
+    // AG-5: Load difficulty from Main Menu / Settings
+    public void LoadDifficulty()
     {
         int difficulty = PlayerPrefs.GetInt("DifficultyMode", 0);
+        SetDifficultyMode(difficulty != 1);
+    }
 
-        if (difficulty == 1)
-        {
-            isEasyMode = false;
-            Debug.Log("Hard Mode activated");
-        }
-        else
-        {
-            isEasyMode = true;
-            Debug.Log("Easy Mode activated");
-        }
-
+    public void SetDifficultyMode(bool easy)
+    {
+        isEasyMode = easy;
+        Debug.Log(isEasyMode ? "Easy Mode activated" : "Hard Mode activated");
         ApplyDifficultySettings();
     }
 
@@ -218,9 +296,7 @@ public class DroneController : MonoBehaviour
 
     private void Update()
     {
-        if (GameManager.Instance != null &&
-            GameManager.Instance.CurrentState !=
-            GameManager.GameState.Playing)
+        if (!IsActivelyFlying())
         {
             boostInput = false;
             isBoosting = false;
@@ -229,8 +305,37 @@ public class DroneController : MonoBehaviour
             forwardInput = 0f;
             verticalInput = 0f;
             rotationInput = 0f;
+            pendingMouseYaw = 0f;
 
+            UnlockCursor();
             return;
+        }
+
+        if (enableMouseControl)
+        {
+            LockCursor();
+
+            float mouseX = Input.GetAxis("Mouse X") * mouseSensitivity;
+            float mouseY = Input.GetAxis("Mouse Y") * mouseSensitivity;
+
+            pendingMouseYaw += mouseX;
+
+            float pitchDelta = invertMouseY ? mouseY : -mouseY;
+            mousePitch = Mathf.Clamp(
+                mousePitch + pitchDelta,
+                -maxMouseTilt,
+                maxMouseTilt
+            );
+        }
+        else
+        {
+            UnlockCursor();
+        }
+
+        // Toggle FPV / TPV camera with Tab
+        if (Input.GetKeyDown(KeyCode.Tab))
+        {
+            isFPV = !isFPV;
         }
 
         // Horizontal movement
@@ -283,9 +388,7 @@ public class DroneController : MonoBehaviour
 
     private void FixedUpdate()
     {
-        if (GameManager.Instance != null &&
-            GameManager.Instance.CurrentState !=
-            GameManager.GameState.Playing)
+        if (!IsActivelyFlying())
         {
             return;
         }
@@ -296,6 +399,35 @@ public class DroneController : MonoBehaviour
         HandleVerticalMovement();
         HandleRotation();
         HandleTilt();
+    }
+
+    private void LateUpdate()
+    {
+        if (cameraTransform == null)
+        {
+            return;
+        }
+
+        Vector3 targetPos = tpvLocalPosition;
+        Quaternion targetRot = tpvLocalRotation;
+
+        if (isFPV)
+        {
+            if (fpvCameraAnchor != null)
+            {
+                targetPos = fpvCameraAnchor.localPosition;
+                targetRot = fpvCameraAnchor.localRotation;
+            }
+            else
+            {
+                targetPos = fpvLocalPosition;
+                targetRot = Quaternion.Euler(fpvLocalEulerAngles);
+            }
+        }
+
+        float t = 1f - Mathf.Exp(-cameraSwitchSpeed * Time.unscaledDeltaTime);
+        cameraTransform.localPosition = Vector3.Lerp(cameraTransform.localPosition, targetPos, t);
+        cameraTransform.localRotation = Quaternion.Slerp(cameraTransform.localRotation, targetRot, t);
     }
 
     // AG-6: Check whether Turbo Boost is available
@@ -366,6 +498,11 @@ public class DroneController : MonoBehaviour
         return isEasyMode;
     }
 
+    public bool IsFPV()
+    {
+        return isFPV;
+    }
+
     public string GetDronePreset()
     {
         switch (dronePreset)
@@ -386,6 +523,16 @@ public class DroneController : MonoBehaviour
         return rb.linearVelocity.magnitude;
     }
 
+    public void SetMouseSensitivity(float value)
+    {
+        mouseSensitivity = Mathf.Max(0.1f, value);
+    }
+
+    public void SetSpeedMultiplier(float value)
+    {
+        speedMultiplier = Mathf.Max(0.1f, value);
+    }
+
     // Smooth horizontal movement
     private void HandleMovement()
     {
@@ -395,13 +542,13 @@ public class DroneController : MonoBehaviour
             forwardInput
         );
 
-        float currentSpeed = moveSpeed;
+        float currentSpeed = moveSpeed * speedMultiplier;
 
         // Apply forward Turbo Boost
         if (isBoosting)
         {
             direction.z = 1f;
-            currentSpeed = moveSpeed * boostMultiplier;
+            currentSpeed = moveSpeed * speedMultiplier * boostMultiplier;
         }
 
         direction = Vector3.ClampMagnitude(direction, 1f);
@@ -522,7 +669,8 @@ public class DroneController : MonoBehaviour
         }
 
         float rotationAmount =
-            currentRotationSpeed * Time.fixedDeltaTime;
+            currentRotationSpeed * Time.fixedDeltaTime + pendingMouseYaw;
+        pendingMouseYaw = 0f;
 
         Quaternion newRotation =
             rb.rotation * Quaternion.Euler(
@@ -553,9 +701,20 @@ public class DroneController : MonoBehaviour
 
         if (isEasyMode)
         {
+            if (Mathf.Abs(Input.GetAxis("Mouse Y")) < 0.01f)
+            {
+                mousePitch = Mathf.Lerp(mousePitch, 0f, levelSpeed * delta);
+            }
+
+            float targetPitch = Mathf.Clamp(
+                tiltInput * easyTilt + mousePitch,
+                -maxMouseTilt,
+                maxMouseTilt
+            );
+
             pitch = Mathf.Lerp(
                 pitch,
-                tiltInput * easyTilt,
+                targetPitch,
                 levelSpeed * delta
             );
 
@@ -571,7 +730,7 @@ public class DroneController : MonoBehaviour
             roll -= horizontalInput * 35f * delta;
 
             pitch = Mathf.Clamp(
-                pitch,
+                pitch + mousePitch * delta * 5f,
                 -hardTilt,
                 hardTilt
             );

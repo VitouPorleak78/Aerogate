@@ -27,7 +27,31 @@ public class AudioManager : MonoBehaviour
 
     private void Start()
     {
+        ApplySavedVolumes();
         PlayMenuBGM();
+    }
+
+    public void ApplySavedVolumes()
+    {
+        AudioListener.volume = PlayerPrefs.GetFloat("MasterVolume", 1f);
+        SetBGMVolume(PlayerPrefs.GetFloat("BGMVolume", 1f));
+        SetSFXVolume(PlayerPrefs.GetFloat("SFXVolume", 1f));
+    }
+
+    public void SetBGMVolume(float value)
+    {
+        if (bgmSource != null)
+        {
+            bgmSource.volume = Mathf.Clamp01(value);
+        }
+    }
+
+    public void SetSFXVolume(float value)
+    {
+        if (sfxSource != null)
+        {
+            sfxSource.volume = Mathf.Clamp01(value);
+        }
     }
 
     public void PlayMenuBGM()

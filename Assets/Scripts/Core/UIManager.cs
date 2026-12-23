@@ -212,35 +212,29 @@ public class UIManager : MonoBehaviour
 
         if (!isPaused)
         {
+            SettingsUI settings = FindFirstObjectByType<SettingsUI>(FindObjectsInactive.Include);
+            if (settings != null) settings.CloseSettings();
             return;
         }
 
         if (pauseTitleText != null)
         {
-            pauseTitleText.text = isFreeFlight
-                ? "FREE FLIGHT PAUSED"
-                : "TUTORIAL PAUSED";
+            pauseTitleText.text = "PAUSED";
         }
 
         if (pauseRestartButtonText != null)
         {
-            pauseRestartButtonText.text = isFreeFlight
-                ? "RESET DRONE"
-                : "RESTART";
+            pauseRestartButtonText.text = "RESTART";
         }
 
         if (pauseSwitchModeButtonText != null)
         {
-            pauseSwitchModeButtonText.text = isFreeFlight
-                ? "PLAY TUTORIAL"
-                : "FREE FLIGHT";
+            pauseSwitchModeButtonText.text = "MAIN MENU";
         }
 
         if (pauseFreeFlightButton != null)
         {
-            pauseFreeFlightButton.SetActive(
-                isFreeFlight || freeFlightUnlocked
-            );
+            pauseFreeFlightButton.SetActive(true);
         }
     }
 
@@ -678,10 +672,10 @@ public class UIManager : MonoBehaviour
         float screenHeight)
     {
         float width = 285f;
-        float height = 245f;
+        float height = 317f;
 
 #if UNITY_EDITOR
-        height = 280f;
+        height = 353f;
 #endif
 
         float x = screenWidth - width - 25f;
@@ -743,10 +737,24 @@ public class UIManager : MonoBehaviour
             "Turbo Boost"
         );
 
-#if UNITY_EDITOR
         DrawDroneControlRow(
             x,
             y + 236,
+            "MOUSE",
+            "Yaw / Tilt"
+        );
+
+        DrawDroneControlRow(
+            x,
+            y + 272,
+            "TAB",
+            "FPV / TPV"
+        );
+
+#if UNITY_EDITOR
+        DrawDroneControlRow(
+            x,
+            y + 308,
             "1 / 2 / 3",
             "Change Preset"
         );
