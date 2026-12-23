@@ -178,6 +178,8 @@ public class GameManager : MonoBehaviour
         {
             CurrentState = GameState.Paused;
             Time.timeScale = 0f;
+            Cursor.lockState = CursorLockMode.None;
+            Cursor.visible = true;
             if (uiManager != null) uiManager.SetPausePanel(true, isFreeFlight, IsFreeFlightUnlocked);
         }
         else if (CurrentState == GameState.Paused)
@@ -279,6 +281,8 @@ public class GameManager : MonoBehaviour
         if (retryStartsCourse && !isFreeFlight)
             courseToRetry = gameObject.scene.path;
         Time.timeScale = 1f;
+        Cursor.lockState = CursorLockMode.None;
+        Cursor.visible = true;
         SceneManager.LoadScene(SceneManager.GetActiveScene().buildIndex);
     }
 
@@ -287,6 +291,8 @@ public class GameManager : MonoBehaviour
         courseToRetry = null;
         launchDirectlyIntoFreeFlight = false;
         Time.timeScale = 1f;
+        Cursor.lockState = CursorLockMode.None;
+        Cursor.visible = true;
         SceneManager.LoadScene(SceneManager.GetActiveScene().buildIndex);
     }
 }
