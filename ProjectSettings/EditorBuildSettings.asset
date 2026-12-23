@@ -11,6 +11,9 @@ EditorBuildSettings:
   - enabled: 1
     path: Assets/Scenes/Stage01_Skyline.unity
     guid: e103278a8a7de154babf87d1166ab6d7
+  - enabled: 1
+    path: Assets/Scenes/Stage02_IndustrialZone.unity
+    guid: 0e68acd589c4663489b5e54dca939c95
   m_configObjects:
     com.unity.input.settings.actions: {fileID: -944628639613478452, guid: 052faaac586de48259a63d0c4782560b, type: 3}
   m_UseUCBPForAssetBundles: 0

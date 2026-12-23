@@ -3,6 +3,7 @@ using UnityEngine;
 
 public class CheckpointRing : MonoBehaviour
 {
+    [SerializeField] private Collider nextGateTrigger;
     private bool isCleared = false;
 
     private void OnTriggerEnter(Collider other)
@@ -19,11 +20,13 @@ public class CheckpointRing : MonoBehaviour
             Debug.Log("Entered Checkpoint");
 
             // Update the checkpoint counter
-           GameManager.Instance?.AddRing();
+            GameManager.Instance?.AddRing();
+
+            if (nextGateTrigger != null)
+                nextGateTrigger.enabled = true;
 
             // Hide the checkpoint after collecting it
             gameObject.SetActive(false);
         }
     }
 }
-    
