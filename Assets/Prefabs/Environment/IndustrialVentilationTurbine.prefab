@@ -2955,8 +2955,14 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 6f4d1ec864327d747a35fb220f0597b0, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::TurbineController
-  rpm: 10
+  rpm: 18
   direction: 0
+  enableWind: 1
+  windStrength: 9
+  windLength: 18
+  windRadius: 4.6
+  blowOutFront: 1
+  showWindParticles: 1
 --- !u!1 &4941048573287830700
 GameObject:
   m_ObjectHideFlags: 0

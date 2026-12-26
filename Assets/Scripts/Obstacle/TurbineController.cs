@@ -10,23 +10,32 @@ public class TurbineController : MonoBehaviour
         Counterclockwise
     }
 
+    private const float ReferenceRpm = 18f;
+
     [SerializeField, Min(0f), Tooltip("Rotor speed in revolutions per minute.")]
-    private float rpm = 10f;
+    private float rpm = ReferenceRpm;
 
     [SerializeField, Tooltip("Direction as seen from the front (the prefab's local -Z side).")]
     private RotationDirection direction = RotationDirection.Clockwise;
 
     [Header("Wind Blow Settings")]
     [SerializeField] private bool enableWind = true;
-    [SerializeField, Min(0f)] private float windStrength = 25f;
-    [SerializeField, Min(1f)] private float windLength = 25f;
-    [SerializeField, Min(0.5f)] private float windRadius = 5.2f;
+    [SerializeField, Min(0f), Tooltip("Peak wind force in newtons at 18 RPM.")]
+    private float windStrength = 9f;
+    [SerializeField, Min(1f)] private float windLength = 18f;
+    [SerializeField, Min(0.5f)] private float windRadius = 4.6f;
     [SerializeField, Tooltip("If true, blows out the front (-Z). If false, blows out the back (+Z).")]
     private bool blowOutFront = true;
     [SerializeField] private bool showWindParticles = true;
 
     private Rigidbody rotor;
     private Transform windAnchor;
+    private ParticleSystem windParticles;
+
+    private float SpeedRatio => Mathf.Max(0f, rpm) / ReferenceRpm;
+
+    // Air speed scales with rotor speed. Aerodynamic force scales with air speed squared.
+    internal float PeakWindForce => windStrength * SpeedRatio * SpeedRatio;
 
     private void Awake()
     {
@@ -46,6 +55,14 @@ public class TurbineController : MonoBehaviour
         float sign = direction == RotationDirection.Clockwise ? -1f : 1f;
         float degrees = Mathf.Max(0f, rpm) * 6f * sign * Time.fixedDeltaTime;
         rotor.MoveRotation(rotor.rotation * Quaternion.AngleAxis(degrees, Vector3.forward));
+
+        if (windParticles != null)
+        {
+            var main = windParticles.main;
+            main.simulationSpeed = SpeedRatio;
+            if (rpm <= 0f)
+                windParticles.Clear();
+        }
     }
 
     private void SetupWindZone()
@@ -66,7 +83,7 @@ public class TurbineController : MonoBehaviour
         box.center = new Vector3(0f, 0f, windLength * 0.5f);
 
         TurbineWindZone zone = windObj.AddComponent<TurbineWindZone>();
-        zone.Initialize(windStrength, windLength);
+        zone.Initialize(this, windLength, windRadius);
 
         if (showWindParticles)
         {
@@ -77,6 +94,7 @@ public class TurbineController : MonoBehaviour
     private void CreateWindParticles(GameObject windObj)
     {
         ParticleSystem ps = windObj.AddComponent<ParticleSystem>();
+        windParticles = ps;
         var main = ps.main;
         main.loop = true;
         main.playOnAwake = true;
@@ -140,25 +158,29 @@ public class TurbineController : MonoBehaviour
 
 public class TurbineWindZone : MonoBehaviour
 {
-    private float strength;
+    private TurbineController turbine;
     private float length;
+    private float radius;
 
-    public void Initialize(float windStrength, float windLength)
+    public void Initialize(TurbineController source, float windLength, float windRadius)
     {
-        strength = windStrength;
+        turbine = source;
         length = Mathf.Max(1f, windLength);
+        radius = Mathf.Max(0.5f, windRadius);
     }
 
     private void OnTriggerStay(Collider other)
     {
         DroneController drone = other.GetComponentInParent<DroneController>();
-        if (drone == null) return;
+        if (drone == null || turbine == null) return;
 
-        // Taper force slightly with distance from the turbine face
-        float dist = Mathf.Clamp(transform.InverseTransformPoint(drone.transform.position).z, 0f, length);
-        float falloff = Mathf.Lerp(1f, 0.35f, dist / length);
+        // Fade out at the end and sides of the jet, including the box corners.
+        Vector3 local = transform.InverseTransformPoint(drone.transform.position);
+        float distance = Mathf.Clamp01(local.z / length);
+        float offset = new Vector2(local.x, local.y).magnitude / radius;
+        float falloff = (1f - distance) * (1f - Mathf.SmoothStep(0f, 1f, offset));
 
-        Vector3 worldForce = transform.forward * (strength * falloff);
+        Vector3 worldForce = transform.forward * (turbine.PeakWindForce * falloff);
         drone.ApplyWindForce(worldForce);
     }
 }

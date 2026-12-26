@@ -990,12 +990,8 @@ public class DroneController : MonoBehaviour
     // Wind interaction
     public void ApplyWindForce(Vector3 force)
     {
-        if (isEasyMode)
-        {
-            force = force * 0.5f;
-        }
-
-        rb.AddForce(force, ForceMode.Force);
+        float multiplier = isEasyMode ? 0.5f : 1f;
+        rb.AddForce(force * multiplier, ForceMode.Force);
     }
 
     // Collision detection

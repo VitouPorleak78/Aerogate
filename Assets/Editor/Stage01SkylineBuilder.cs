@@ -41,11 +41,11 @@ public static class Stage01SkylineBuilder
     private static readonly Lot[] City =
     {
         new("West_01_AmberWorks", "2_2", -42, -49, 25, 25, 24, 90, Palette.Amber),
-        new("West_02_Glassworks", "5_3", -43, -18, 27, 43, 24, 180, Palette.Teal),
+        new("West_02_Glassworks", "5_3", -45, -18, 27, 43, 24, 180, Palette.Teal),
         new("West_03_CoralExchange", "1_2", -38, 14, 21, 28, 24, 270, Palette.Coral),
         new("West_04_LilacSpire", "9_4", -44, 47, 29, 52, 26, 90, Palette.Lilac),
         new("Central_01_Terminal", "3_2", 0, -44, 25, 39, 27, 0, Palette.Ice),
-        new("Central_02_Atrium", "4_2", -1, 0, 23, 27, 28, 90, Palette.Teal),
+        new("Central_02_Atrium", "4_2", 0, 0, 23, 27, 28, 90, Palette.Teal),
         new("Central_03_AspenTower", "8_4", 1, 43, 26, 49, 27, 180, Palette.Coral),
         new("East_01_Observatory", "6_4", 44, -48, 26, 46, 26, 0, Palette.Lilac),
         new("East_02_SignalHouse", "2_3", 39, -17, 22, 33, 22, 90, Palette.Ice),
