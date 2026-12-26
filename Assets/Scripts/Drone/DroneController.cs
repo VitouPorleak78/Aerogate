@@ -11,21 +11,28 @@ public class DroneController : MonoBehaviour
     public float rotationSpeed = 60f;
 
     [Header("Smooth Movement")]
-    public float acceleration = 4f;
-    public float braking = 7f;
-    public float verticalSmoothness = 8f;
+    public float acceleration = 3.6f;
+    public float braking = 7.5f;
+    public float verticalSmoothness = 9f;
     public float rotationSmoothness = 5f;
 
     [Header("Mouse Control")]
     public bool enableMouseControl = true;
-    public float mouseSensitivity = 2.0f;
+    public float mouseSensitivity = 1.5f;
     public float maxMouseTilt = 20f;
     public bool invertMouseY = false;
+
+    [Header("Mouse Altitude Control")]
+    public float mouseAltitudeSensitivity = 0.04f;
+    public float mouseAltitudeSmoothness = 12f;
 
     [Header("Camera View (FPV / TPV)")]
     public Transform cameraTransform;
     public Transform fpvCameraAnchor;
-    public Vector3 fpvLocalPosition = new Vector3(0f, 0.25f, 0.65f);
+
+    public Vector3 fpvLocalPosition =
+        new Vector3(0f, 0.25f, 0.65f);
+
     public Vector3 fpvLocalEulerAngles = Vector3.zero;
     public float cameraSwitchSpeed = 10f;
 
@@ -37,9 +44,13 @@ public class DroneController : MonoBehaviour
 
     [Header("Drone Tilt")]
     public Transform visualModel;
-    public float easyTilt = 8f;
-    public float hardTilt = 20f;
+    public float easyTilt = 7f;
+    public float hardTilt = 18f;
     public float levelSpeed = 5f;
+
+    [Header("Altitude Nose Tilt")]
+    public float altitudeTilt = 15f;
+    public float altitudeTiltSmoothness = 6f;
 
     [Header("Turbo Boost")]
     [SerializeField] private float boostEnergy = 100f;
@@ -49,8 +60,10 @@ public class DroneController : MonoBehaviour
     public float drainRate = 20f;
 
     private const float maxBoostEnergy = 100f;
+    private const float MouseDeadZone = 0.01f;
 
     private float speedMultiplier = 1f;
+
     private Rigidbody rb;
 
     private float horizontalInput;
@@ -59,12 +72,20 @@ public class DroneController : MonoBehaviour
     private float rotationInput;
 
     private float currentRotationSpeed;
+
+    private float mouseResponse = 1f;
     private float pendingMouseYaw;
     private float mousePitch;
+    private float currentMousePitch;
+
+    private bool mouseYawActive;
+
     private float pitch;
     private float roll;
+    private float currentAltitudeTilt;
 
     private bool isFPV;
+
     private Vector3 tpvLocalPosition;
     private Quaternion tpvLocalRotation;
 
@@ -72,7 +93,7 @@ public class DroneController : MonoBehaviour
 
     private Quaternion originalRotation;
 
-    // Physics settings for each preset
+    // Physics settings for each drone preset
     private struct DroneProfile
     {
         public float speed;
@@ -82,6 +103,11 @@ public class DroneController : MonoBehaviour
         public float braking;
         public float mass;
         public float damping;
+        public float hoverRate;
+        public float easyAngle;
+        public float hardAngle;
+        public float levelRate;
+        public float mouseGain;
 
         public DroneProfile(
             float speed,
@@ -90,7 +116,12 @@ public class DroneController : MonoBehaviour
             float acceleration,
             float braking,
             float mass,
-            float damping)
+            float damping,
+            float hoverRate,
+            float easyAngle,
+            float hardAngle,
+            float levelRate,
+            float mouseGain)
         {
             this.speed = speed;
             this.vertical = vertical;
@@ -99,6 +130,11 @@ public class DroneController : MonoBehaviour
             this.braking = braking;
             this.mass = mass;
             this.damping = damping;
+            this.hoverRate = hoverRate;
+            this.easyAngle = easyAngle;
+            this.hardAngle = hardAngle;
+            this.levelRate = levelRate;
+            this.mouseGain = mouseGain;
         }
     }
 
@@ -112,15 +148,21 @@ public class DroneController : MonoBehaviour
         LoadDifficulty();
         LoadDronePreset();
 
-        mouseSensitivity = PlayerPrefs.GetFloat("MouseSensitivity", 2.0f);
-        speedMultiplier = PlayerPrefs.GetFloat("DroneSpeedMultiplier", 1.0f);
+        mouseSensitivity =
+            PlayerPrefs.GetFloat("MouseSensitivity", 1.5f);
+
+        speedMultiplier =
+            PlayerPrefs.GetFloat("DroneSpeedMultiplier", 1f);
 
         rb.useGravity = false;
-        rb.interpolation = RigidbodyInterpolation.Interpolate;
+
+        rb.interpolation =
+            RigidbodyInterpolation.Interpolate;
 
         boostEnergy = maxBoostEnergy;
         isBoosting = false;
 
+        // Find drone visual model
         if (visualModel == null)
         {
             visualModel = transform.Find("VisualModel");
@@ -131,9 +173,11 @@ public class DroneController : MonoBehaviour
             originalRotation = visualModel.localRotation;
         }
 
+        // Find drone camera
         if (cameraTransform == null)
         {
             Camera childCam = GetComponentInChildren<Camera>();
+
             if (childCam != null)
             {
                 cameraTransform = childCam.transform;
@@ -149,6 +193,7 @@ public class DroneController : MonoBehaviour
 
     private void OnDisable()
     {
+        ClearMouseInput();
         UnlockCursor();
     }
 
@@ -165,7 +210,8 @@ public class DroneController : MonoBehaviour
         }
 
         if (GameManager.Instance != null &&
-            GameManager.Instance.CurrentState != GameManager.GameState.Playing)
+            GameManager.Instance.CurrentState !=
+            GameManager.GameState.Playing)
         {
             return false;
         }
@@ -175,7 +221,8 @@ public class DroneController : MonoBehaviour
 
     private void LockCursor()
     {
-        if (Cursor.lockState != CursorLockMode.Locked || Cursor.visible)
+        if (Cursor.lockState != CursorLockMode.Locked ||
+            Cursor.visible)
         {
             Cursor.lockState = CursorLockMode.Locked;
             Cursor.visible = false;
@@ -184,24 +231,45 @@ public class DroneController : MonoBehaviour
 
     private void UnlockCursor()
     {
-        if (Cursor.lockState != CursorLockMode.None || !Cursor.visible)
+        if (Cursor.lockState != CursorLockMode.None ||
+            !Cursor.visible)
         {
             Cursor.lockState = CursorLockMode.None;
             Cursor.visible = true;
         }
     }
 
-    // AG-5: Load difficulty from Main Menu / Settings
+    // Clear previous mouse movement
+    private void ClearMouseInput()
+    {
+        pendingMouseYaw = 0f;
+        mouseYawActive = false;
+    }
+
+    // AG-5: Load difficulty from Main Menu
     public void LoadDifficulty()
     {
-        int difficulty = PlayerPrefs.GetInt("DifficultyMode", 0);
+        int difficulty =
+            PlayerPrefs.GetInt("DifficultyMode", 0);
+
         SetDifficultyMode(difficulty != 1);
     }
 
     public void SetDifficultyMode(bool easy)
     {
+        if (isEasyMode != easy)
+        {
+            ClearMouseInput();
+        }
+
         isEasyMode = easy;
-        Debug.Log(isEasyMode ? "Easy Mode activated" : "Hard Mode activated");
+
+        Debug.Log(
+            isEasyMode
+                ? "Easy Mode activated"
+                : "Hard Mode activated"
+        );
+
         ApplyDifficultySettings();
     }
 
@@ -220,7 +288,8 @@ public class DroneController : MonoBehaviour
     // AG-6: Load selected drone preset
     private void LoadDronePreset()
     {
-        int savedPreset = PlayerPrefs.GetInt("DronePreset", 0);
+        int savedPreset =
+            PlayerPrefs.GetInt("DronePreset", 0);
 
         ApplyDronePreset(savedPreset);
     }
@@ -232,51 +301,69 @@ public class DroneController : MonoBehaviour
         switch (preset)
         {
             case 1:
+
                 // Heavy / Stable
                 dronePreset = 1;
 
                 profile = new DroneProfile(
-                    3f,
-                    2f,
-                    45f,
-                    2.5f,
-                    9f,
-                    2.5f,
-                    0.5f
+                    speed: 3f,
+                    vertical: 2f,
+                    rotation: 45f,
+                    acceleration: 2.2f,
+                    braking: 9.5f,
+                    mass: 2.5f,
+                    damping: 0.5f,
+                    hoverRate: 8f,
+                    easyAngle: 5f,
+                    hardAngle: 14f,
+                    levelRate: 5f,
+                    mouseGain: 0.8f
                 );
 
                 Debug.Log("Heavy / Stable preset activated");
                 break;
 
             case 2:
+
                 // Agile Racing
                 dronePreset = 2;
 
                 profile = new DroneProfile(
-                    6f,
-                    3.5f,
-                    85f,
-                    7f,
-                    6f,
-                    1f,
-                    0.1f
+                    speed: 6f,
+                    vertical: 3.5f,
+                    rotation: 85f,
+                    acceleration: 6f,
+                    braking: 7f,
+                    mass: 1f,
+                    damping: 0.1f,
+                    hoverRate: 10f,
+                    easyAngle: 10f,
+                    hardAngle: 22f,
+                    levelRate: 7f,
+                    mouseGain: 1.1f
                 );
 
                 Debug.Log("Agile Racing preset activated");
                 break;
 
             default:
+
                 // Balanced
                 dronePreset = 0;
 
                 profile = new DroneProfile(
-                    4f,
-                    2.5f,
-                    60f,
-                    4f,
-                    7f,
-                    1.5f,
-                    0f
+                    speed: 4f,
+                    vertical: 2.5f,
+                    rotation: 60f,
+                    acceleration: 3.6f,
+                    braking: 7.5f,
+                    mass: 1.5f,
+                    damping: 0f,
+                    hoverRate: 9f,
+                    easyAngle: 7f,
+                    hardAngle: 18f,
+                    levelRate: 6f,
+                    mouseGain: 1f
                 );
 
                 Debug.Log("Balanced preset activated");
@@ -292,6 +379,14 @@ public class DroneController : MonoBehaviour
 
         rb.mass = profile.mass;
         rb.linearDamping = profile.damping;
+
+        verticalSmoothness = profile.hoverRate;
+
+        easyTilt = profile.easyAngle;
+        hardTilt = profile.hardAngle;
+
+        levelSpeed = profile.levelRate;
+        mouseResponse = profile.mouseGain;
     }
 
     private void Update()
@@ -305,44 +400,41 @@ public class DroneController : MonoBehaviour
             forwardInput = 0f;
             verticalInput = 0f;
             rotationInput = 0f;
-            pendingMouseYaw = 0f;
 
+            currentRotationSpeed = 0f;
+
+            ClearMouseInput();
             UnlockCursor();
+
             return;
         }
 
+        // Mouse control
         if (enableMouseControl)
         {
             LockCursor();
-
-            float mouseX = Input.GetAxis("Mouse X") * mouseSensitivity;
-            float mouseY = Input.GetAxis("Mouse Y") * mouseSensitivity;
-
-            pendingMouseYaw += mouseX;
-
-            float pitchDelta = invertMouseY ? mouseY : -mouseY;
-            mousePitch = Mathf.Clamp(
-                mousePitch + pitchDelta,
-                -maxMouseTilt,
-                maxMouseTilt
-            );
+            HandleMouseInput();
         }
         else
         {
+            ClearMouseInput();
             UnlockCursor();
         }
 
-        // Toggle FPV / TPV camera with Tab
+        // Toggle FPV / TPV camera
         if (Input.GetKeyDown(KeyCode.Tab))
         {
             isFPV = !isFPV;
         }
 
         // Horizontal movement
-        horizontalInput = Input.GetAxisRaw("Horizontal");
-        forwardInput = Input.GetAxisRaw("Vertical");
+        horizontalInput =
+            Input.GetAxisRaw("Horizontal");
 
-        // Ascend and descend
+        forwardInput =
+            Input.GetAxisRaw("Vertical");
+
+        // Keyboard altitude control
         verticalInput = 0f;
 
         if (Input.GetKey(KeyCode.Space))
@@ -354,7 +446,7 @@ public class DroneController : MonoBehaviour
             verticalInput = -1f;
         }
 
-        // Rotation
+        // Keyboard rotation
         rotationInput = 0f;
 
         if (Input.GetKey(KeyCode.Q))
@@ -367,10 +459,12 @@ public class DroneController : MonoBehaviour
         }
 
         // Turbo Boost
-        boostInput = Input.GetKey(KeyCode.LeftShift);
+        boostInput =
+            Input.GetKey(KeyCode.LeftShift);
 
 #if UNITY_EDITOR
-        // Preset shortcuts for testing in Unity Editor
+
+        // Preset shortcuts for testing
         if (Input.GetKeyDown(KeyCode.Alpha1))
         {
             ApplyDronePreset(0);
@@ -383,7 +477,42 @@ public class DroneController : MonoBehaviour
         {
             ApplyDronePreset(2);
         }
+
 #endif
+    }
+
+    // Mouse rotation and altitude control
+    private void HandleMouseInput()
+    {
+        float mouseX = Input.GetAxis("Mouse X");
+        float mouseY = Input.GetAxis("Mouse Y");
+
+        float gain =
+            mouseSensitivity * mouseResponse;
+
+        // Mouse left and right rotate the drone
+        if (Mathf.Abs(mouseX) >= MouseDeadZone &&
+            gain > 0f)
+        {
+            mouseYawActive = true;
+
+            pendingMouseYaw += mouseX * gain;
+        }
+
+        // Mouse Y selects a pitch that remains until the mouse moves again.
+        if (Mathf.Abs(mouseY) >= MouseDeadZone &&
+            gain > 0f)
+        {
+            float mouseDirection =
+                invertMouseY ? -mouseY : mouseY;
+
+            mousePitch = Mathf.Clamp(
+                mousePitch - mouseDirection * gain *
+                mouseAltitudeSensitivity * maxMouseTilt,
+                -maxMouseTilt,
+                maxMouseTilt
+            );
+        }
     }
 
     private void FixedUpdate()
@@ -394,6 +523,7 @@ public class DroneController : MonoBehaviour
         }
 
         ApplyDifficultySettings();
+
         HandleBoost();
         HandleMovement();
         HandleVerticalMovement();
@@ -401,6 +531,7 @@ public class DroneController : MonoBehaviour
         HandleTilt();
     }
 
+    // FPV and third-person camera switching
     private void LateUpdate()
     {
         if (cameraTransform == null)
@@ -415,22 +546,39 @@ public class DroneController : MonoBehaviour
         {
             if (fpvCameraAnchor != null)
             {
-                targetPos = fpvCameraAnchor.localPosition;
-                targetRot = fpvCameraAnchor.localRotation;
+                targetPos =
+                    fpvCameraAnchor.localPosition;
+
+                targetRot =
+                    fpvCameraAnchor.localRotation;
             }
             else
             {
                 targetPos = fpvLocalPosition;
-                targetRot = Quaternion.Euler(fpvLocalEulerAngles);
+
+                targetRot =
+                    Quaternion.Euler(fpvLocalEulerAngles);
             }
         }
 
-        float t = 1f - Mathf.Exp(-cameraSwitchSpeed * Time.unscaledDeltaTime);
-        cameraTransform.localPosition = Vector3.Lerp(cameraTransform.localPosition, targetPos, t);
-        cameraTransform.localRotation = Quaternion.Slerp(cameraTransform.localRotation, targetRot, t);
+        float t = 1f - Mathf.Exp(
+            -cameraSwitchSpeed * Time.unscaledDeltaTime
+        );
+
+        cameraTransform.localPosition = Vector3.Lerp(
+            cameraTransform.localPosition,
+            targetPos,
+            t
+        );
+
+        cameraTransform.localRotation = Quaternion.Slerp(
+            cameraTransform.localRotation,
+            targetRot,
+            t
+        );
     }
 
-    // AG-6: Check whether Turbo Boost is available
+    // Check whether Turbo Boost is available
     private void HandleBoost()
     {
         if (boostInput && boostEnergy > 0f)
@@ -443,7 +591,7 @@ public class DroneController : MonoBehaviour
         }
     }
 
-    // AG-6: Reduce energy during boost
+    // Reduce boost energy
     public void DrainBoost(float amount)
     {
         if (amount <= 0f)
@@ -542,16 +690,24 @@ public class DroneController : MonoBehaviour
             forwardInput
         );
 
-        float currentSpeed = moveSpeed * speedMultiplier;
+        float currentSpeed =
+            moveSpeed * speedMultiplier;
 
         // Apply forward Turbo Boost
         if (isBoosting)
         {
             direction.z = 1f;
-            currentSpeed = moveSpeed * speedMultiplier * boostMultiplier;
+
+            currentSpeed =
+                moveSpeed *
+                speedMultiplier *
+                boostMultiplier;
         }
 
-        direction = Vector3.ClampMagnitude(direction, 1f);
+        direction = Vector3.ClampMagnitude(
+            direction,
+            1f
+        );
 
         Vector3 targetMovement =
             rb.rotation * direction * currentSpeed;
@@ -566,6 +722,7 @@ public class DroneController : MonoBehaviour
 
         float movementRate;
 
+        // Acceleration
         if (direction.sqrMagnitude > 0.01f)
         {
             movementRate = acceleration;
@@ -582,6 +739,7 @@ public class DroneController : MonoBehaviour
         }
         else
         {
+            // Braking
             movementRate = braking;
 
             if (!isEasyMode)
@@ -603,42 +761,73 @@ public class DroneController : MonoBehaviour
 
         if (isBoosting)
         {
-            DrainBoost(drainRate * Time.fixedDeltaTime);
+            DrainBoost(
+                drainRate * Time.fixedDeltaTime
+            );
         }
     }
 
-    // Vertical movement and auto-hover
+    // Vertical movement and mouse altitude control
     private void HandleVerticalMovement()
     {
         Vector3 velocity = rb.linearVelocity;
 
-        if (isEasyMode)
+        float altitudeInput;
+
+        // Keyboard takes priority
+        if (verticalInput != 0f)
         {
-            rb.useGravity = false;
-
-            float targetHeightSpeed =
-                verticalInput * verticalSpeed;
-
-            velocity.y = Mathf.MoveTowards(
-                velocity.y,
-                targetHeightSpeed,
-                verticalSmoothness * Time.fixedDeltaTime
-            );
+            altitudeInput = verticalInput;
         }
         else
         {
-            if (verticalInput != 0f)
+            altitudeInput = enableMouseControl && maxMouseTilt > 0f
+                ? Mathf.Clamp(-currentMousePitch / maxMouseTilt, -1f, 1f)
+                : 0f;
+        }
+
+        float targetVerticalSpeed =
+            altitudeInput * verticalSpeed;
+
+        if (isEasyMode)
+        {
+            // Easy Mode: automatic hovering
+            rb.useGravity = false;
+
+            float smoothness =
+                verticalInput != 0f
+                    ? verticalSmoothness
+                    : mouseAltitudeSmoothness;
+
+            velocity.y = Mathf.MoveTowards(
+                velocity.y,
+                targetVerticalSpeed,
+                smoothness * Time.fixedDeltaTime
+            );
+
+            // Prevent unwanted vertical movement
+            if (Mathf.Abs(altitudeInput) < 0.01f &&
+                Mathf.Abs(velocity.y) < 0.05f)
+            {
+                velocity.y = 0f;
+            }
+        }
+        else
+        {
+            // Hard Mode: manual altitude control
+            if (Mathf.Abs(altitudeInput) > 0.01f)
             {
                 rb.useGravity = false;
 
                 velocity.y = Mathf.MoveTowards(
                     velocity.y,
-                    verticalInput * verticalSpeed,
+                    targetVerticalSpeed,
                     verticalSmoothness * Time.fixedDeltaTime
                 );
             }
             else
             {
+                // Gravity affects the drone
                 rb.useGravity = true;
             }
         }
@@ -646,9 +835,30 @@ public class DroneController : MonoBehaviour
         rb.linearVelocity = velocity;
     }
 
-    // Smooth Q and E rotation
+    // Mouse and keyboard rotation
     private void HandleRotation()
     {
+        // Mouse takes priority when turning
+        if (mouseYawActive)
+        {
+            currentRotationSpeed = 0f;
+
+            Quaternion mouseRotation =
+                rb.rotation * Quaternion.Euler(
+                    0f,
+                    pendingMouseYaw,
+                    0f
+                );
+
+            rb.MoveRotation(mouseRotation);
+
+            pendingMouseYaw = 0f;
+            mouseYawActive = false;
+
+            return;
+        }
+
+        // Smooth keyboard rotation
         float targetRotationSpeed =
             rotationInput * rotationSpeed;
 
@@ -669,8 +879,7 @@ public class DroneController : MonoBehaviour
         }
 
         float rotationAmount =
-            currentRotationSpeed * Time.fixedDeltaTime + pendingMouseYaw;
-        pendingMouseYaw = 0f;
+            currentRotationSpeed * Time.fixedDeltaTime;
 
         Quaternion newRotation =
             rb.rotation * Quaternion.Euler(
@@ -682,15 +891,21 @@ public class DroneController : MonoBehaviour
         rb.MoveRotation(newRotation);
     }
 
-    // Drone tilt and automatic leveling
+    // Visual drone tilt and nose movement
     private void HandleTilt()
     {
+        float delta = Time.fixedDeltaTime;
+
+        currentMousePitch = Mathf.Lerp(
+            currentMousePitch,
+            mousePitch,
+            1f - Mathf.Exp(-altitudeTiltSmoothness * delta)
+        );
+
         if (visualModel == null)
         {
             return;
         }
-
-        float delta = Time.fixedDeltaTime;
 
         float tiltInput = forwardInput;
 
@@ -699,19 +914,27 @@ public class DroneController : MonoBehaviour
             tiltInput = 1f;
         }
 
+        // Keyboard altitude adds a temporary nose tilt without changing mouse pitch.
+        float targetAltitudeTilt = -verticalInput * altitudeTilt;
+
+        // Smooth nose movement
+        currentAltitudeTilt = Mathf.Lerp(
+            currentAltitudeTilt,
+            targetAltitudeTilt,
+            altitudeTiltSmoothness * delta
+        );
+
         if (isEasyMode)
         {
-            if (Mathf.Abs(Input.GetAxis("Mouse Y")) < 0.01f)
-            {
-                mousePitch = Mathf.Lerp(mousePitch, 0f, levelSpeed * delta);
-            }
+            // Forward and backward movement
+            float targetPitch =
+                tiltInput * easyTilt;
 
-            float targetPitch = Mathf.Clamp(
-                tiltInput * easyTilt + mousePitch,
-                -maxMouseTilt,
-                maxMouseTilt
-            );
+            // Left and right banking
+            float targetRoll =
+                -horizontalInput * easyTilt;
 
+            // Smooth automatic leveling
             pitch = Mathf.Lerp(
                 pitch,
                 targetPitch,
@@ -720,20 +943,20 @@ public class DroneController : MonoBehaviour
 
             roll = Mathf.Lerp(
                 roll,
-                -horizontalInput * easyTilt,
+                targetRoll,
                 levelSpeed * delta
             );
         }
         else
         {
-            pitch += tiltInput * 35f * delta;
-            roll -= horizontalInput * 35f * delta;
-
-            pitch = Mathf.Clamp(
-                pitch + mousePitch * delta * 5f,
-                -hardTilt,
-                hardTilt
+            // Hard Mode keeps stronger WASD tilt, but it remains temporary.
+            pitch = Mathf.Lerp(
+                pitch,
+                tiltInput * hardTilt,
+                levelSpeed * delta
             );
+
+            roll -= horizontalInput * 35f * delta;
 
             roll = Mathf.Clamp(
                 roll,
@@ -742,14 +965,29 @@ public class DroneController : MonoBehaviour
             );
         }
 
+        // Combine temporary movement tilt with the retained mouse pitch.
+        float maximumTilt =
+            isEasyMode ? maxMouseTilt : hardTilt;
+
+        float finalPitch = Mathf.Clamp(
+            pitch + currentAltitudeTilt + currentMousePitch,
+            -maximumTilt,
+            maximumTilt
+        );
+
+        // Rotate only the visual model
         Quaternion tiltRotation =
-            Quaternion.Euler(pitch, 0f, roll);
+            Quaternion.Euler(
+                finalPitch,
+                0f,
+                roll
+            );
 
         visualModel.localRotation =
             tiltRotation * originalRotation;
     }
 
-    // Wind interaction for Pisoth
+    // Wind interaction
     public void ApplyWindForce(Vector3 force)
     {
         if (isEasyMode)
@@ -760,7 +998,7 @@ public class DroneController : MonoBehaviour
         rb.AddForce(force, ForceMode.Force);
     }
 
-    // Existing collision detection
+    // Collision detection
     private void OnCollisionEnter(Collision collision)
     {
         Debug.Log(
@@ -785,7 +1023,7 @@ public class DroneController : MonoBehaviour
             return;
         }
 
-        // Trigger game over
+        // Trigger game over when hitting an obstacle
         if (GameManager.Instance != null)
         {
             GameManager.Instance.TriggerGameOver();
