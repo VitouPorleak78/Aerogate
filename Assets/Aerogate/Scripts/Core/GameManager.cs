@@ -41,6 +41,11 @@ public class GameManager : MonoBehaviour
     public UIManager uiManager;
     public GameObject tutorialRingsParent; // Optional: Drag parent folder of rings here to hide them in Free Flight
 
+    [Header("Guidance Arrow")]
+    public GuidanceArrow guidanceArrow;
+    public Transform[] gateTargets;
+    public Transform finishTarget;
+
     private static bool hasBooted = false;
     [SerializeField] private bool freeFlightMap;
     private static string courseToRetry;
@@ -61,6 +66,9 @@ public class GameManager : MonoBehaviour
 
         GameObject[] rings = GameObject.FindGameObjectsWithTag("Ring");
         if (rings.Length > 0) totalRings = rings.Length;
+
+        InitializeGuidanceTargets(rings);
+        UpdateGuidanceTarget();
 
         if (courseToRetry == gameObject.scene.path)
         {
@@ -130,6 +138,8 @@ public class GameManager : MonoBehaviour
             uiManager.UpdateHUD(ringsCollected, totalRings, elapsedTime, false);
             UpdateTutorialPrompt();
         }
+
+        UpdateGuidanceTarget();
     }
 
     public void StartFreeFlight()
@@ -192,6 +202,81 @@ public class GameManager : MonoBehaviour
         {
             uiManager.UpdateHUD(ringsCollected, totalRings, elapsedTime, false);
             UpdateTutorialPrompt();
+        }
+
+        UpdateGuidanceTarget();
+    }
+
+    private void InitializeGuidanceTargets(GameObject[] foundRings)
+    {
+        if (guidanceArrow == null)
+        {
+            guidanceArrow = FindFirstObjectByType<GuidanceArrow>(FindObjectsInactive.Include);
+        }
+
+        if ((gateTargets == null || gateTargets.Length == 0) && foundRings != null && foundRings.Length > 0)
+        {
+            System.Array.Sort(foundRings, (a, b) =>
+            {
+                int nameCmp = string.Compare(a.name, b.name, System.StringComparison.OrdinalIgnoreCase);
+                return nameCmp != 0
+                    ? nameCmp
+                    : a.transform.GetSiblingIndex().CompareTo(b.transform.GetSiblingIndex());
+            });
+
+            gateTargets = new Transform[foundRings.Length];
+            for (int i = 0; i < foundRings.Length; i++)
+            {
+                gateTargets[i] = foundRings[i].transform;
+            }
+        }
+
+        if (finishTarget == null)
+        {
+            FinishZone finishZone = FindFirstObjectByType<FinishZone>();
+            if (finishZone != null)
+            {
+                finishTarget = finishZone.transform;
+            }
+            else
+            {
+                GameObject finishObj = GameObject.FindGameObjectWithTag("FinishPad");
+                if (finishObj != null)
+                {
+                    finishTarget = finishObj.transform;
+                }
+            }
+        }
+    }
+
+    private void UpdateGuidanceTarget()
+    {
+        if (guidanceArrow == null)
+        {
+            return;
+        }
+
+        if (isFreeFlight)
+        {
+            guidanceArrow.SetTarget(null);
+            return;
+        }
+
+        if (gateTargets != null && ringsCollected < gateTargets.Length)
+        {
+            for (int i = ringsCollected; i < gateTargets.Length; i++)
+            {
+                if (gateTargets[i] != null && gateTargets[i].gameObject.activeInHierarchy)
+                {
+                    guidanceArrow.SetTarget(gateTargets[i]);
+                    return;
+                }
+            }
+        }
+
+        if (finishTarget != null)
+        {
+            guidanceArrow.SetTarget(finishTarget);
         }
     }
 
