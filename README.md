@@ -81,11 +81,15 @@
 
 ---
 
-## Setup and Play in Unity
+## Demo Video
 
-1. Install **Unity Hub** and Unity Editor **6000.3.8f1**. Include **Mac Build Support** for macOS builds or **Windows Build Support (Mono)** for Windows builds.
-2. Clone the repository:
+[Watch Aerogate v2.0 on YouTube](https://youtu.be/9OeOICGeuM0)
 
-```bash
-git clone [https://github.com/VitouPorleak78/Aerogate.git](https://github.com/VitouPorleak78/Aerogate.git)
-cd Aerogate
+---
+
+## Setup and Play
+
+1. Go to **[GitHub Releases](https://github.com/VitouPorleak78/Aerogate/releases/latest)**.
+2. Download the attached `.zip` build file (`Aerogate-v2.0-Windows.zip`).
+3. Extract the entire folder.
+4. Run `Aerogate.exe` (Windows) or open the `.app` (macOS).
