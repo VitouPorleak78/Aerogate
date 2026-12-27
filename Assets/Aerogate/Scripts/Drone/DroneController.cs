@@ -85,6 +85,7 @@ public class DroneController : MonoBehaviour
     private float currentAltitudeTilt;
 
     private bool isFPV;
+    private bool cursorWasLocked;
 
     private Vector3 tpvLocalPosition;
     private Quaternion tpvLocalRotation;
@@ -194,6 +195,7 @@ public class DroneController : MonoBehaviour
     private void OnDisable()
     {
         ClearMouseInput();
+        cursorWasLocked = false;
         UnlockCursor();
     }
 
@@ -404,6 +406,7 @@ public class DroneController : MonoBehaviour
             currentRotationSpeed = 0f;
 
             ClearMouseInput();
+            cursorWasLocked = false;
             UnlockCursor();
 
             return;
@@ -412,12 +415,26 @@ public class DroneController : MonoBehaviour
         // Mouse control
         if (enableMouseControl)
         {
+            if (cursorWasLocked && Cursor.lockState != CursorLockMode.Locked && Application.isFocused)
+            {
+                // Unity Editor intercepts ESC to unlock a locked cursor; pause cleanly instead of re-locking
+                cursorWasLocked = false;
+                if (GameManager.Instance != null &&
+                    GameManager.Instance.CurrentState == GameManager.GameState.Playing)
+                {
+                    GameManager.Instance.TogglePause();
+                    return;
+                }
+            }
+
             LockCursor();
+            cursorWasLocked = Cursor.lockState == CursorLockMode.Locked;
             HandleMouseInput();
         }
         else
         {
             ClearMouseInput();
+            cursorWasLocked = false;
             UnlockCursor();
         }
 
@@ -814,14 +831,14 @@ public class DroneController : MonoBehaviour
         }
         else
         {
-            // Hard Mode: manual altitude control
-            if (Mathf.Abs(altitudeInput) > 0.01f)
+            // Hard Mode: only Space/Ctrl disables gravity; releasing throttle lets the drone drop naturally
+            if (verticalInput != 0f)
             {
                 rb.useGravity = false;
 
                 velocity.y = Mathf.MoveTowards(
                     velocity.y,
-                    targetVerticalSpeed,
+                    verticalInput * verticalSpeed,
                     verticalSmoothness * Time.fixedDeltaTime
                 );
             }

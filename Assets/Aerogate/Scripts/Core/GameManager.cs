@@ -49,6 +49,7 @@ public class GameManager : MonoBehaviour
     private static bool hasBooted = false;
     [SerializeField] private bool freeFlightMap;
     private static string courseToRetry;
+    private int lastPauseToggleFrame = -1;
 
     private void Awake()
     {
@@ -175,6 +176,9 @@ public class GameManager : MonoBehaviour
 
     public void TogglePause()
     {
+        if (lastPauseToggleFrame == Time.frameCount) return;
+        lastPauseToggleFrame = Time.frameCount;
+
         if (CurrentState == GameState.Playing)
         {
             CurrentState = GameState.Paused;
@@ -188,6 +192,13 @@ public class GameManager : MonoBehaviour
             CurrentState = GameState.Playing;
             Time.timeScale = 1f;
             if (uiManager != null) uiManager.SetPausePanel(false, isFreeFlight, IsFreeFlightUnlocked);
+
+            DroneController drone = FindFirstObjectByType<DroneController>();
+            if (drone != null && drone.enableMouseControl)
+            {
+                Cursor.lockState = CursorLockMode.Locked;
+                Cursor.visible = false;
+            }
         }
     }
 
