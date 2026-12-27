@@ -56,7 +56,7 @@
 | :--- | :--- |
 | **Unity Editor Version** | Unity `6000.3.8f1` (Unity 6.3 LTS) |
 | **Render Pipeline** | Universal Render Pipeline (URP) |
-| **Main Scene** | `Assets/Scenes/Mainlevel.unity` |
+| **Main Scene** | `Assets/Aerogate/Scenes/Mainlevel.unity` |
 | **Supported Platforms** | Windows (Intel 64-bit) & macOS (Universal: Apple Silicon & Intel) |
 | **Input System** | Unity Input System / Keyboard & Mouse |
 
@@ -80,7 +80,7 @@ cd Aerogate
 
 3. In Unity Hub, choose **Add project from disk** and select the cloned folder containing `Assets`, `Packages` and `ProjectSettings`.
 4. Open the project with the specified Editor version and wait for assets and packages to finish importing.
-5. Open `Assets/Scenes/Mainlevel.unity`.
+5. Open `Assets/Aerogate/Scenes/Mainlevel.unity`.
 6. Press **Play**, then select **Training** or **Free Flight**.
 7. Follow the tutorial and controls above. Press **Esc** to pause or **R** to restart the run.
 

@@ -6,14 +6,20 @@ EditorBuildSettings:
   serializedVersion: 2
   m_Scenes:
   - enabled: 1
-    path: Assets/Scenes/Mainlevel.unity
+    path: Assets/Aerogate/Scenes/Mainlevel.unity
     guid: 99c9720ab356a0642a771bea13969a05
   - enabled: 1
-    path: Assets/Scenes/Stage01_Skyline.unity
+    path: Assets/Aerogate/Scenes/Stage01_Skyline/Stage01_Skyline.unity
     guid: e103278a8a7de154babf87d1166ab6d7
   - enabled: 1
-    path: Assets/Scenes/Stage02_IndustrialZone.unity
+    path: Assets/Aerogate/Scenes/Stage02_IndustrialZone/Stage02_IndustrialZone.unity
     guid: 0e68acd589c4663489b5e54dca939c95
+  - enabled: 1
+    path: Assets/Aerogate/Scenes/Stage03_Warehouse/Stage03_Warehouse.unity
+    guid: 534416da5722474c91f2b3c64f890381
+  - enabled: 1
+    path: Assets/Aerogate/Scenes/FreeFlight/FreeFlight.unity
+    guid: 76a96ec88c4c4e0f9a43e9fd4ed2f457
   m_configObjects:
     com.unity.input.settings.actions: {fileID: -944628639613478452, guid: 052faaac586de48259a63d0c4782560b, type: 3}
   m_UseUCBPForAssetBundles: 0
