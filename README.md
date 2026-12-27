@@ -89,7 +89,11 @@
 
 ## Setup and Play
 
-1. Go to **[GitHub Releases](https://github.com/VitouPorleak78/Aerogate/releases/latest)**.
-2. Download the attached `.zip` build file (`Aerogate-v2.0-Windows.zip`).
-3. Extract the entire folder.
-4. Run `Aerogate.exe` (Windows) or open the `.app` (macOS).
+Click a link below to download the build directly:
+
+- **[Download for Windows](https://github.com/VitouPorleak78/Aerogate/releases/download/v2.0/Aerogate-v2.0-Windows.zip)**
+- **[Download for macOS](https://github.com/VitouPorleak78/Aerogate/releases/download/v2.0/Aerogate-v2.0-macOS.zip)**
+
+### How to run
+- **Windows:** Extract the `.zip` folder and double-click `Aerogate.exe`.
+- **macOS:** Extract the `.zip` file and open the `Aerogate.app`. *(If macOS blocks it, right-click the app → **Open** → **Open**.)*
