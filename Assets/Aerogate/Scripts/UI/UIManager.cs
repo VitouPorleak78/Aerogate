@@ -672,11 +672,7 @@ public class UIManager : MonoBehaviour
         float screenHeight)
     {
         float width = 285f;
-        float height = 317f;
-
-#if UNITY_EDITOR
-        height = 353f;
-#endif
+        float height = 353f;
 
         float x = screenWidth - width - 25f;
         float y = screenHeight - height - 25f;
@@ -751,14 +747,12 @@ public class UIManager : MonoBehaviour
             "FPV / TPV"
         );
 
-#if UNITY_EDITOR
         DrawDroneControlRow(
             x,
             y + 308,
-            "1 / 2 / 3",
-            "Change Preset"
+            "R",
+            "Reset Position"
         );
-#endif
     }
 
     // Display keyboard key and action
