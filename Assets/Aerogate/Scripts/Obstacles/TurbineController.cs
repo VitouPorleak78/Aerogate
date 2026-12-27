@@ -20,9 +20,9 @@ public class TurbineController : MonoBehaviour
 
     [Header("Wind Blow Settings")]
     [SerializeField] private bool enableWind = true;
-    [SerializeField, Min(0f), Tooltip("Peak wind force in newtons at 18 RPM.")]
-    private float windStrength = 9f;
-    [SerializeField, Min(1f)] private float windLength = 18f;
+    [SerializeField, Min(0f), Tooltip("Peak wind acceleration (m/s^2) at 18 RPM.")]
+    private float windStrength = 24f;
+    [SerializeField, Min(1f)] private float windLength = 22f;
     [SerializeField, Min(0.5f)] private float windRadius = 4.6f;
     [SerializeField, Tooltip("If true, blows out the front (-Z). If false, blows out the back (+Z).")]
     private bool blowOutFront = true;
@@ -169,18 +169,49 @@ public class TurbineWindZone : MonoBehaviour
         radius = Mathf.Max(0.5f, windRadius);
     }
 
+    private void OnTriggerEnter(Collider other)
+    {
+        if (other.GetComponentInParent<Rigidbody>() != null)
+        {
+            Debug.Log("Wind hit: " + other.name);
+        }
+    }
+
     private void OnTriggerStay(Collider other)
     {
-        DroneController drone = other.GetComponentInParent<DroneController>();
-        if (drone == null || turbine == null) return;
+        if (turbine == null) return;
 
-        // Fade out at the end and sides of the jet, including the box corners.
-        Vector3 local = transform.InverseTransformPoint(drone.transform.position);
+        Transform targetTransform = null;
+        DroneController drone = other.GetComponentInParent<DroneController>();
+        Rigidbody body = other.GetComponentInParent<Rigidbody>();
+
+        if (drone != null)
+        {
+            targetTransform = drone.transform;
+        }
+        else if (body != null)
+        {
+            targetTransform = body.transform;
+        }
+        else
+        {
+            return;
+        }
+
+        // Fade out gently toward the end and sides, keeping a strong minimum push inside the jet
+        Vector3 local = transform.InverseTransformPoint(targetTransform.position);
         float distance = Mathf.Clamp01(local.z / length);
         float offset = new Vector2(local.x, local.y).magnitude / radius;
-        float falloff = (1f - distance) * (1f - Mathf.SmoothStep(0f, 1f, offset));
+        float falloff = Mathf.Max(0.35f, (1f - distance) * (1f - Mathf.SmoothStep(0f, 1f, offset)));
 
-        Vector3 worldForce = transform.forward * (turbine.PeakWindForce * falloff);
-        drone.ApplyWindForce(worldForce);
+        Vector3 worldAcceleration = transform.forward * (turbine.PeakWindForce * falloff);
+        if (drone != null)
+        {
+            drone.ApplyWindForce(worldAcceleration);
+        }
+        else if (body != null)
+        {
+            body.AddForce(worldAcceleration, ForceMode.Acceleration);
+        }
     }
 }

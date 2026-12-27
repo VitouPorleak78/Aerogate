@@ -63,6 +63,8 @@ public class DroneController : MonoBehaviour
     private const float MouseDeadZone = 0.01f;
 
     private float speedMultiplier = 1f;
+    private Vector3 externalWindVelocity;
+    private bool windAppliedThisStep;
 
     private Rigidbody rb;
 
@@ -732,9 +734,9 @@ public class DroneController : MonoBehaviour
         Vector3 velocity = rb.linearVelocity;
 
         Vector3 currentMovement = new Vector3(
-            velocity.x,
+            velocity.x - externalWindVelocity.x,
             0f,
-            velocity.z
+            velocity.z - externalWindVelocity.z
         );
 
         float movementRate;
@@ -771,10 +773,25 @@ public class DroneController : MonoBehaviour
             movementRate * Time.fixedDeltaTime
         );
 
-        velocity.x = currentMovement.x;
-        velocity.z = currentMovement.z;
+        velocity.x = currentMovement.x + externalWindVelocity.x;
+        velocity.z = currentMovement.z + externalWindVelocity.z;
 
         rb.linearVelocity = velocity;
+
+        // Decay external wind push smoothly once the drone leaves the wind zone
+        if (windAppliedThisStep)
+        {
+            externalWindVelocity *= Mathf.Exp(-1.2f * Time.fixedDeltaTime);
+        }
+        else
+        {
+            externalWindVelocity = Vector3.MoveTowards(
+                externalWindVelocity,
+                Vector3.zero,
+                6f * Time.fixedDeltaTime
+            );
+        }
+        windAppliedThisStep = false;
 
         if (isBoosting)
         {
@@ -1005,10 +1022,12 @@ public class DroneController : MonoBehaviour
     }
 
     // Wind interaction
-    public void ApplyWindForce(Vector3 force)
+    public void ApplyWindForce(Vector3 accelerationForce)
     {
+        windAppliedThisStep = true;
         float multiplier = isEasyMode ? 0.5f : 1f;
-        rb.AddForce(force * multiplier, ForceMode.Force);
+        externalWindVelocity += accelerationForce * multiplier * Time.fixedDeltaTime;
+        externalWindVelocity = Vector3.ClampMagnitude(externalWindVelocity, 15f);
     }
 
     // Collision detection
